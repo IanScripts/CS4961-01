@@ -24,7 +24,8 @@ class EnvironmentTests(unittest.TestCase):
     def test_missing_key_and_failed_feeds_are_explicit(self):
         with patch.dict('os.environ', {}, clear=True), \
              patch('src.environment.sources.query_arcgis', side_effect=TimeoutError('offline')), \
-             patch('src.environment.sources.fetch_calfire_history', side_effect=TimeoutError('offline')):
+             patch('src.environment.sources.fetch_calfire_history', side_effect=TimeoutError('offline')), \
+             patch('src.environment.landfire_overlay.load_preview', return_value=None):
             snap = collect_snapshot(points={})
         self.assertEqual(snap['feeds']['NASA FIRMS']['status'], 'needs_key')
         self.assertEqual(snap['feeds']['NIFC incidents (IRWIN)']['status'], 'unavailable')

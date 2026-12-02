@@ -7,6 +7,7 @@ US Census TIGERweb geometry; fire outlines are source-derived display simplifica
 """
 from __future__ import annotations
 
+import base64
 import csv
 import json
 from html import escape
@@ -15,6 +16,7 @@ from typing import Any
 
 import plotly.graph_objects as go
 from plotly.io import to_html
+from src.environment.landfire_overlay import load_preview  # EmberScope LANDFIRE/AirNow feature patch
 
 COLORS = {
     'NIFC incidents (IRWIN)': '#b63e3e',
@@ -27,6 +29,7 @@ MAP_DIV_ID = 'emberscope-environment-geographic-map'
 LAYERS = (
     'NASA FIRMS', 'NIFC current perimeters', 'NIFC incidents (IRWIN)',
     'CAL FIRE historical perimeters', 'IEM weather stations',
+    'LANDFIRE FBFM40 preview',
 )
 # Approximate study envelope, not California state borders.
 WEST, SOUTH, EAST, NORTH = -125.0, 32.0, -113.5, 42.1
@@ -192,6 +195,27 @@ def _add_points(fig: go.Figure, name: str, records: list[dict], *,
     return True
 
 
+def _add_landfire_image(fig: go.Figure, feeds: dict, snapshot_path: Path) -> int | None:
+    """Offline styled WMS preview below fire shapes; never treated as numerical fuel values."""
+    feed = feeds.get('LANDFIRE vegetation & fuels') or {}
+    if feed.get('status') != 'cached_preview':
+        return None
+    try:
+        item = load_preview(snapshot_path.parent / 'landfire')
+        if item is None:
+            return None
+        metadata, png = item
+        image_index = len(fig.layout.images)
+        fig.add_layout_image(
+            source='data:image/png;base64,' + base64.b64encode(png).decode('ascii'),
+            xref='x', yref='y', x=WEST, y=NORTH, xanchor='left', yanchor='top',
+            sizex=EAST-WEST, sizey=NORTH-SOUTH, sizing='stretch',
+            layer='below', opacity=0.65, visible=False)
+        return image_index
+    except (ValueError, OSError, KeyError, TypeError):
+        return None
+
+
 def build_fire_map(feeds: dict, snapshot_path: Path) -> tuple[str, dict[str, list[int]], list[str]]:
     fig = go.Figure()
     trace_groups: dict[str, list[int]] = {}
@@ -203,7 +227,16 @@ def build_fire_map(feeds: dict, snapshot_path: Path) -> tuple[str, dict[str, lis
                       line={'color': '#9db5bd', 'width': 1, 'dash': 'dash'},
                       fillcolor='rgba(0,0,0,0)', layer='below')
 
+    image_index = _add_landfire_image(fig, feeds, snapshot_path)
+    if image_index is not None:
+        # Negative IDs indicate Plotly layout images, not trace indices.
+        trace_groups['LANDFIRE FBFM40 preview'] = [-image_index-1]
+        notes.append('LANDFIRE FBFM40 is a downsampled WMS illustration, off by default; '
+                     'it is not a pixel-value fuel model for prediction or analysis.')
+
     for name in LAYERS:
+        if name == 'LANDFIRE FBFM40 preview':
+            continue
         if name == 'IEM weather stations':
             stations = read_station_catalog(snapshot_path)
             points = [{'latitude': p['latitude'], 'longitude': p['longitude'],
@@ -258,7 +291,7 @@ def layer_controls(trace_groups: dict[str, list[int]]) -> str:
     for name in LAYERS:
         if name not in trace_groups:
             continue
-        checked = '' if name == 'IEM weather stations' else ' checked'
+        checked = '' if name in ('IEM weather stations', 'LANDFIRE FBFM40 preview') else ' checked'
         controls.append('<label style="display:inline-flex;align-items:center;gap:6px;'
                         'margin:5px 14px 5px 0;cursor:pointer;font-size:13px">'
                         '<input type="checkbox" data-fire-layer="' + _html(name) + '"' + checked + '>'
@@ -271,7 +304,9 @@ def layer_controls(trace_groups: dict[str, list[int]]) -> str:
           "document.querySelectorAll('#environment-layer-controls input[data-fire-layer]')"
           ".forEach(function(c){c.addEventListener('change',function(){"
           "const ids=groups[c.getAttribute('data-fire-layer')]||[];"
-          "if(ids.length)Plotly.restyle(plot,{visible:c.checked?true:'legendonly'},ids);"
+          "if(ids.length&&ids[0]<0){const n=-ids[0]-1;"
+          "const update={};update['images['+n+'].visible']=c.checked;Plotly.relayout(plot,update);}"
+          "else if(ids.length)Plotly.restyle(plot,{visible:c.checked?true:'legendonly'},ids);"
           "});});}"
           "if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',attach);"
           "else attach();})();</script>")

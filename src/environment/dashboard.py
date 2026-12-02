@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 
 from src.environment.map_view import build_fire_map, layer_controls
+from src.environment.airnow_observations import airnow_panel  # EmberScope LANDFIRE/AirNow feature patch
 
 SOURCE_URLS = {
     "NIFC incidents (IRWIN)": "https://www.nifc.gov/fire-information/maps",
@@ -73,7 +74,8 @@ def make_panel(snapshot: dict | None, snapshot_path: Path) -> str:
             f'<p class="small">USDM categories are weekly, USGS elevation is geographic reference data; '
             f'neither is a current wildfire detection. Missing data stays unavailable.</p>'
             f'<div class="scroll"><table><thead><tr><th>Location</th><th>USDM category</th><th>Elevation (m)</th>'
-            f'</tr></thead><tbody>{sample_rows}</tbody></table></div></article></section>')
+            f'</tr></thead><tbody>{sample_rows}</tbody></table></div></article>'
+            f'{airnow_panel(feeds)}</section>')
 
 
 def add_environment_tab(html: str, snapshot_path: Path) -> str:
