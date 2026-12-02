@@ -31,6 +31,7 @@ from plotly.subplots import make_subplots
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src.dashboard.iem_daily_views import statewide_explorer_html  # EmberScope V4 observed weather daily explorer
+from src.environment.dashboard import add_environment_tab
 DEFAULT_INPUT = ROOT / 'live' / 'experimental_score' / 'open_meteo_daily_scores.csv'
 DEFAULT_FORECAST = ROOT / 'live' / 'open_meteo_socal.csv'
 DEFAULT_CATALOG = (ROOT / 'data' / 'reference' / 'iem_california_station_catalog.csv'
@@ -434,6 +435,7 @@ footer{padding:26px 0;font-size:12px;color:var(--muted);line-height:1.65}
         city_json=json.dumps(cities,ensure_ascii=False).replace('</','<\\/'),
         figure_ids=json.dumps({'score':score_id,'weather':weather_id,'forecast':forecast_ids}),
     )
+    html=add_environment_tab(html, ROOT / "live" / "california_sources" / "environment" / "snapshot.json")
     args.output.parent.mkdir(parents=True,exist_ok=True)
     args.output.write_text(html,encoding='utf-8')
     print(f'Built unified EmberScope dashboard: {args.output}')
