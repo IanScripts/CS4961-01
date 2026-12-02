@@ -13,6 +13,8 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from src.fire_data.fire_sources import fetch_firms, fetch_calfire_history
+from src.environment.landfire_overlay import landfire_feed  # EmberScope LANDFIRE/AirNow feature patch
+from src.environment.airnow_observations import airnow_feed
 
 CA_BOUNDS = (-125.0, 32.0, -113.5, 42.1)  # approximate search envelope, NOT CA state boundary
 NIFC_INCIDENTS = "https://services5.arcgis.com/b7cJ4YYc9GM63RSz/arcgis/rest/services/USA_Active_Wildfires___Current_Incidents/FeatureServer/1"
@@ -232,9 +234,9 @@ def collect_snapshot(points: dict = SAMPLES) -> dict:
         feeds[name] = outcome(status, f"{len(values)}/{len(points)} sampled reference locations; " + ", ".join(errors[:3]), values=values)
 
     # LANDFIRE is a versioned raster product, not a lightweight current observation API.
-    feeds["LANDFIRE vegetation & fuels"] = outcome("download_needed", "Raster tiles/products must be selected and clipped by area/version; see official data portal")
+    feeds["LANDFIRE vegetation & fuels"] = landfire_feed(Path(__file__).resolve().parents[2] / "live/california_sources/environment/landfire")
     # September 2026 AirNow service revisions require credentials and reviewed parameters.
-    feeds["AirNow air quality"] = outcome("configuration_needed", "Register API access and configure a current supported observation endpoint before collecting")
+    feeds["AirNow air quality"] = airnow_feed(points)
 
     return {"schema_version": 1, "retrieved_utc": now, "scope": "California approximate bounding rectangle",
             "feeds": feeds, "references": {"LANDFIRE": LANDFIRE_URL, "AirNow": AIRNOW_DOCS}}
